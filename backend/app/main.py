@@ -17,7 +17,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(
     title="AssetFlow Desk API",
     version="0.1.0",
-    description="IT 资产与库存管理系统 API",
+    description="API for AssetFlow Desk, covering IT asset and inventory management.",
     lifespan=lifespan,
 )
 

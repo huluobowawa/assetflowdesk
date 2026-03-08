@@ -177,7 +177,7 @@ def get_action_label(value: object) -> object:
 
 
 def render_language_switcher() -> None:
-    st.sidebar.markdown(f"### {tr('?? ?? / Language', '?? Language')}")
+    st.sidebar.markdown(f"### {tr('🌐 语言 / Language', '🌐 Language')}")
     selected_label = st.sidebar.radio(
         "language_switcher",
         options=list(LANGUAGE_OPTIONS.keys()),
@@ -190,7 +190,7 @@ def render_language_switcher() -> None:
     if selected_language != get_language():
         st.session_state["ui_language"] = selected_language
         st.rerun()
-    st.sidebar.caption(tr("????????", "The interface updates immediately."))
+    st.sidebar.caption(tr("切换后立即生效。", "The interface updates immediately."))
 
 
 def inject_global_styles() -> None:
@@ -607,15 +607,15 @@ def render_login_page() -> None:
 
     with left_col:
         render_page_header(
-            tr("AssetFlow Desk ??????", "AssetFlow Desk"),
-            tr("????????????????????????????", "Manage assets, inventory, handovers, and offboarding in one place after signing in."),
-            kicker=tr("????", "Welcome Back"),
+            tr("AssetFlow Desk 资产管理平台", "AssetFlow Desk"),
+            tr("登录后即可在同一工作台中管理资产、库存、交接与离职流程。", "Manage assets, inventory, handovers, and offboarding in one place after signing in."),
+            kicker=tr("欢迎回来", "Welcome Back"),
         )
         with st.form("login_form"):
-            username = st.text_input(tr("???", "Username"), value="admin")
-            password = st.text_input(tr("??", "Password"), type="password")
-            remember_login = st.checkbox(tr("??????", "Remember this session"), value=True)
-            submitted = st.form_submit_button(tr("??", "Sign In"))
+            username = st.text_input(tr("用户名", "Username"), value="admin")
+            password = st.text_input(tr("密码", "Password"), type="password")
+            remember_login = st.checkbox(tr("记住登录状态", "Remember this session"), value=True)
+            submitted = st.form_submit_button(tr("登录", "Sign In"))
             if submitted:
                 try:
                     response = requests.post(
@@ -625,21 +625,21 @@ def render_login_page() -> None:
                     )
                     result = handle_api_response(response)
                     save_auth_state(result["access_token"], result["user"], remember_login)
-                    st.success(tr(f"?????{result['user']['display_name']}", f"Welcome, {result['user']['display_name']}"))
+                    st.success(tr(f"欢迎回来，{result['user']['display_name']}", f"Welcome, {result['user']['display_name']}"))
                     st.rerun()
                 except Exception as exc:
-                    st.error(tr(f"????: {exc}", f"Sign-in failed: {exc}"))
+                    st.error(tr(f"登录失败: {exc}", f"Sign-in failed: {exc}"))
 
     with right_col:
         st.markdown(
             f"""
             <div class="info-card">
-                <div class="page-kicker" style="color:#1d4ed8;opacity:1;">{tr('????', 'Quick Start')}</div>
-                <div style="font-size:1.15rem;font-weight:700;color:#0f172a;margin-bottom:.5rem;">{tr('?????', 'Before You Sign In')}</div>
+                <div class="page-kicker" style="color:#1d4ed8;opacity:1;">{tr('快速开始', 'Quick Start')}</div>
+                <div style="font-size:1.15rem;font-weight:700;color:#0f172a;margin-bottom:.5rem;">{tr('登录前提示', 'Before You Sign In')}</div>
                 <div style="color:#475569;line-height:1.8;">
-                    ? {tr('?????????', 'Default admin username is')} <b>admin</b><br/>
-                    ? {tr('??????????', 'Persistent login is supported locally')}<br/>
-                    ? {tr('????????????', 'You can change the password from the sidebar after login')}
+                    • {tr('默认管理员用户名为', 'Default admin username is')} <b>admin</b><br/>
+                    • {tr('支持本地记住登录状态', 'Persistent login is supported locally')}<br/>
+                    • {tr('登录后可在侧边栏修改密码', 'You can change the password from the sidebar after login')}
                 </div>
             </div>
             """,
@@ -687,14 +687,14 @@ def render_dashboard() -> None:
 
 def render_stock_management() -> None:
     render_page_header(
-        tr("????", "Stock Management"),
-        tr("???????????????????????????????", "Track purchase batches, suppliers, and inventory value while keeping stock and assets connected."),
-        kicker=tr("??", "Stock"),
+        tr("库存管理", "Stock Management"),
+        tr("跟踪采购批次、供应商与库存价值，并保持采购与固定资产数据联动。", "Track purchase batches, suppliers, and inventory value while keeping stock and assets connected."),
+        kicker=tr("库存", "Stock"),
     )
     create_tab, list_tab, unreimbursed_tab = st.tabs([
-        tr("??????", "New Purchase"),
-        tr("??????", "Purchase List"),
-        tr("?????", "Unreimbursed"),
+        tr("新增采购记录", "New Purchase"),
+        tr("采购记录列表", "Purchase List"),
+        tr("未报销列表", "Unreimbursed"),
     ])
 
     with create_tab:
@@ -833,13 +833,13 @@ def render_stock_management() -> None:
 
 def render_asset_management() -> None:
     render_page_header(
-        tr("??????", "Fixed Asset Management"),
-        tr("???????????????????????????", "Maintain device records, link purchase entries, and review asset distribution."),
-        kicker=tr("??", "Assets"),
+        tr("固定资产管理", "Fixed Asset Management"),
+        tr("维护设备档案、关联采购记录，并查看资产分布与使用情况。", "Maintain device records, link purchase entries, and review asset distribution."),
+        kicker=tr("资产", "Assets"),
     )
     stock_records = api_get("/stock")
     stock_options = {f"{item['id']} | {item['stock_code']} | {item['item_name']}": item["id"] for item in stock_records}
-    create_tab, list_tab = st.tabs([tr("??????", "New Asset"), tr("??????", "Asset List")])
+    create_tab, list_tab = st.tabs([tr("新增固定资产", "New Asset"), tr("固定资产列表", "Asset List")])
 
     with create_tab:
         if not is_admin_user():
@@ -928,20 +928,20 @@ def render_asset_management() -> None:
 
 def render_flow_management() -> None:
     render_page_header(
-        tr("????????", "Asset Registry"),
-        tr("????????????????????????????????????????", "Handle registration, checkout, return, offboarding return, reassignment, repair, scrap, and lifecycle logs in one workspace."),
-        kicker=tr("????", "Asset Workflow"),
+        tr("固定资产登记管理", "Asset Registry"),
+        tr("在同一个工作台中完成登记、领取、归还、离职归还、交接、维修、报废与流转记录查看。", "Handle registration, checkout, return, offboarding return, reassignment, repair, scrap, and lifecycle logs in one workspace."),
+        kicker=tr("资产流转", "Asset Workflow"),
     )
-    render_section_hint(tr("?????????????????????????????????????????", "Manage one asset through its full lifecycle. Every action writes a log entry and supports additional notes."))
+    render_section_hint(tr("在一个工作台中管理单个资产的全生命周期。每次操作都会写入流转记录，并支持填写备注。", "Manage one asset through its full lifecycle. Every action writes a log entry and supports additional notes."))
     assets = load_assets()
     if not assets:
-        st.info(tr("?????????", "Create a fixed asset first."))
+        st.info(tr("请先新增固定资产。", "Create a fixed asset first."))
         return
 
     search_col, select_col = st.columns([1.4, 1.8])
     asset_keyword = search_col.text_input(
-        tr("????", "Search assets"),
-        placeholder=tr("?????????????????????????????????", "Search by asset ID, device name, device code, model, user, or purchase code"),
+        tr("搜索资产", "Search assets"),
+        placeholder=tr("可按资产编号、设备名称、设备编号、品牌型号、使用人或采购单编号搜索", "Search by asset ID, device name, device code, model, user, or purchase code"),
         key="workflow_asset_keyword",
     )
     filtered_assets = [
@@ -950,36 +950,36 @@ def render_flow_management() -> None:
         if matches_keyword(item, ["asset_id", "name", "device_code", "brand_model", "user", "purchase_code", "sn_code"], asset_keyword)
     ]
     if not filtered_assets:
-        st.info(tr("????????????????????", "No matching fixed assets. Please adjust your filters."))
+        st.info(tr("没有符合条件的固定资产，请调整筛选条件。", "No matching fixed assets. Please adjust your filters."))
         return
 
     asset_options = {
-        f"{item['asset_id']} | {item['name']} | {item['status']} | {item.get('user') or tr('???', 'Unassigned')}": item["asset_id"]
+        f"{item['asset_id']} | {item['name']} | {item['status']} | {item.get('user') or tr('未分配', 'Unassigned')}": item["asset_id"]
         for item in filtered_assets
     }
-    selected_label = select_col.selectbox(tr("????", "Select Asset"), options=list(asset_options.keys()), key="workflow_asset_select")
+    selected_label = select_col.selectbox(tr("选择资产", "Select Asset"), options=list(asset_options.keys()), key="workflow_asset_select")
     asset_id = asset_options[selected_label]
     selected_asset = next((item for item in filtered_assets if item["asset_id"] == asset_id), None)
     if selected_asset is None:
-        st.error(tr("????????", "Selected asset was not found."))
+        st.error(tr("未找到所选资产。", "Selected asset was not found."))
         return
 
     info_cols = st.columns(5)
-    info_cols[0].metric(tr("????", "Asset ID"), selected_asset["asset_id"])
-    info_cols[1].metric(tr("??", "Status"), selected_asset["status"])
-    info_cols[2].metric(tr("?????", "Current User"), selected_asset.get("user") or tr("???", "Unassigned"))
-    info_cols[3].metric(tr("??", "Location"), selected_asset.get("location") or tr("???", "Unset"))
-    info_cols[4].metric(tr("??", "Category"), selected_asset.get("category") or tr("???", "Unset"))
+    info_cols[0].metric(tr("资产编号", "Asset ID"), selected_asset["asset_id"])
+    info_cols[1].metric(tr("状态", "Status"), selected_asset["status"])
+    info_cols[2].metric(tr("当前使用人", "Current User"), selected_asset.get("user") or tr("未分配", "Unassigned"))
+    info_cols[3].metric(tr("位置", "Location"), selected_asset.get("location") or tr("未设置", "Unset"))
+    info_cols[4].metric(tr("类别", "Category"), selected_asset.get("category") or tr("未设置", "Unset"))
 
     asset_tab, checkout_tab, return_tab, repair_tab, scrap_tab, offboarding_tab, logs_tab = st.tabs(
         [
-            tr("????", "Asset Info"),
-            tr("??", "Checkout"),
-            tr("??", "Return"),
-            tr("??", "Repair"),
-            tr("??", "Scrap"),
-            tr("???? / ??", "Offboarding / Reassign"),
-            tr("????", "Lifecycle Logs"),
+            tr("资产信息", "Asset Info"),
+            tr("领取", "Checkout"),
+            tr("归还", "Return"),
+            tr("维修", "Repair"),
+            tr("报废", "Scrap"),
+            tr("离职归还 / 交接", "Offboarding / Reassign"),
+            tr("流转记录", "Lifecycle Logs"),
         ]
     )
 
@@ -1308,12 +1308,12 @@ def render_employee_management() -> None:
 
 def render_import_page() -> None:
     render_page_header(
-        tr("Excel ??????", "Excel Import / Export"),
-        tr("?????????????????????", "Purchase records and fixed assets now use two separate import and export channels."),
-        kicker=tr("????", "Import / Export"),
+        tr("Excel 数据导入导出", "Excel Import / Export"),
+        tr("采购记录与固定资产使用独立的导入导出通道。", "Purchase records and fixed assets now use two separate import and export channels."),
+        kicker=tr("导入导出", "Import / Export"),
     )
-    operator = st.text_input(tr("?????", "Import operator"), value=current_operator(), disabled=not is_admin_user())
-    stock_tab, asset_tab = st.tabs([tr("????", "Purchase Records"), tr("????", "Fixed Assets")])
+    operator = st.text_input(tr("导入操作人", "Import operator"), value=current_operator(), disabled=not is_admin_user())
+    stock_tab, asset_tab = st.tabs([tr("采购记录", "Purchase Records"), tr("固定资产", "Fixed Assets")])
 
     with stock_tab:
         render_section_hint("对应文件：采购资产清单.xlsx；导入到库存采购表。")
@@ -1383,32 +1383,32 @@ def render_import_page() -> None:
 def render_admin_management() -> None:
     if not is_admin_user():
         render_page_header(
-            tr("????", "Account Management"),
-            tr("??????????????????????", "This account can only view business data and cannot access account management."),
-            kicker=tr("??", "Accounts"),
+            tr("账号管理", "Account Management"),
+            tr("当前账号仅可查看业务数据，无法进入账号管理。", "This account can only view business data and cannot access account management."),
+            kicker=tr("账号", "Accounts"),
         )
-        render_read_only_notice(tr("?????????????", "View-only users cannot access account management."))
+        render_read_only_notice(tr("普通用户无权访问账号管理。", "View-only users cannot access account management."))
         return
 
     render_page_header(
-        tr("????", "Account Management"),
-        tr("???????????????????????", "Review accounts, create new ones, and manage roles or activation status."),
-        kicker=tr("??", "Accounts"),
+        tr("账号管理", "Account Management"),
+        tr("查看现有账号、新增账号，并管理角色与启用状态。", "Review accounts, create new ones, and manage roles or activation status."),
+        kicker=tr("账号", "Accounts"),
     )
 
     try:
         admin_users = api_get("/auth/admin-users")
     except Exception as exc:
-        st.error(f"??????????: {exc}")
+        st.error(f"加载账号管理数据失败: {exc}")
         return
 
     overview_cols = st.columns(4)
-    overview_cols[0].metric(tr("???", "Accounts"), len(admin_users))
-    overview_cols[1].metric(tr("???", "Admins"), sum(1 for user in admin_users if user.get("role") == "admin"))
-    overview_cols[2].metric(tr("????", "Viewers"), sum(1 for user in admin_users if user.get("role") == "viewer"))
-    overview_cols[3].metric(tr("???", "Active"), sum(1 for user in admin_users if user.get("is_active")))
+    overview_cols[0].metric(tr("账号数", "Accounts"), len(admin_users))
+    overview_cols[1].metric(tr("管理员", "Admins"), sum(1 for user in admin_users if user.get("role") == "admin"))
+    overview_cols[2].metric(tr("普通用户", "Viewers"), sum(1 for user in admin_users if user.get("role") == "viewer"))
+    overview_cols[3].metric(tr("已启用", "Active"), sum(1 for user in admin_users if user.get("is_active")))
 
-    create_tab, manage_tab = st.tabs([tr("????", "Create Account"), tr("????", "Manage Accounts")])
+    create_tab, manage_tab = st.tabs([tr("新增账号", "Create Account"), tr("管理账号", "Manage Accounts")])
 
     with create_tab:
         render_section_hint("可新增管理员或普通用户；普通用户登录后只能查看，不能新增、修改或导入业务数据。")
@@ -1446,16 +1446,16 @@ def render_admin_management() -> None:
             }
             for item in admin_users
         ]
-        show_table(display_users, tr("????", "No accounts yet"))
+        show_table(display_users, tr("暂无账号", "No accounts yet"))
         if not admin_users:
             return
 
         current_username = (st.session_state.get("current_user") or {}).get("username")
         admin_options = {
-            f"{item['id']} | {item['display_name']} | {role_label(item.get('role'))} | {tr('??', 'Active') if item['is_active'] else tr('??', 'Disabled')}": item
+            f"{item['id']} | {item['display_name']} | {role_label(item.get('role'))} | {tr('已启用', 'Active') if item['is_active'] else tr('停用', 'Disabled')}": item
             for item in admin_users
         }
-        selected_label = st.selectbox(tr("????", "Select account"), options=list(admin_options.keys()))
+        selected_label = st.selectbox(tr("选择账号", "Select account"), options=list(admin_options.keys()))
         selected_user = admin_options[selected_label]
 
         with st.form("update_admin_user_form"):
@@ -1493,9 +1493,9 @@ def main() -> None:
         f"""
         <div class="brand-card">
             <div class="page-kicker">{SYSTEM_NAME}</div>
-            <div style="font-size:1.2rem;font-weight:700;margin-bottom:.35rem;">{tr('???????', 'Asset Operations Console')}</div>
-            <div style="font-size:.88rem;line-height:1.6;opacity:.92;">{tr('????????????????????????????', 'Manage stock, fixed assets, checkout flows, and offboarding in one place.')}</div>
-            <div class="pill-row"><span class="pill">{tr('??', 'Language')}: {'English' if is_english() else '??'}</span><span class="pill">API {API_BASE_URL}</span></div>
+            <div style="font-size:1.2rem;font-weight:700;margin-bottom:.35rem;">{tr('资产运营工作台', 'Asset Operations Console')}</div>
+            <div style="font-size:.88rem;line-height:1.6;opacity:.92;">{tr('在同一个工作台中管理库存、固定资产、领取流转和离职交接。', 'Manage stock, fixed assets, checkout flows, and offboarding in one place.')}</div>
+            <div class="pill-row"><span class="pill">{tr('语言', 'Language')}: {'English' if is_english() else '中文'}</span><span class="pill">API {API_BASE_URL}</span></div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -1504,7 +1504,7 @@ def main() -> None:
     try:
         api_get("/health", with_auth=False)
     except Exception as exc:
-        st.error(tr(f"???????: {exc}", f"Backend unavailable: {exc}"))
+        st.error(tr(f"后端服务不可用: {exc}", f"Backend unavailable: {exc}"))
         st.stop()
 
     if not restore_login():
@@ -1514,20 +1514,20 @@ def main() -> None:
     current_user = current_user_info()
     st.sidebar.success(
         tr(
-            f"????{current_user.get('display_name', DEFAULT_OPERATOR)}?{current_user_role_label()}?",
+            f"已登录：{current_user.get('display_name', DEFAULT_OPERATOR)}（{current_user_role_label()}）",
             f"Signed in: {current_user.get('display_name', DEFAULT_OPERATOR)} ({current_user_role_label()})",
         )
     )
 
-    with st.sidebar.expander(tr("????", "Change Password")):
+    with st.sidebar.expander(tr("修改密码", "Change Password")):
         with st.form("change_password_form"):
-            current_password = st.text_input(tr("????", "Current password"), type="password")
-            new_password = st.text_input(tr("???", "New password"), type="password")
-            confirm_password = st.text_input(tr("?????", "Confirm new password"), type="password")
-            submitted = st.form_submit_button(tr("????", "Update Password"))
+            current_password = st.text_input(tr("当前密码", "Current password"), type="password")
+            new_password = st.text_input(tr("新密码", "New password"), type="password")
+            confirm_password = st.text_input(tr("确认新密码", "Confirm new password"), type="password")
+            submitted = st.form_submit_button(tr("更新密码", "Update Password"))
             if submitted:
                 if new_password != confirm_password:
-                    st.error(tr("????????????", "The two new passwords do not match."))
+                    st.error(tr("两次输入的新密码不一致。", "The two new passwords do not match."))
                 else:
                     try:
                         result = api_post(
@@ -1542,12 +1542,12 @@ def main() -> None:
                             result["user"],
                             bool(st.session_state.get("remember_login")),
                         )
-                        st.success(tr("??????", "Password updated."))
+                        st.success(tr("密码已更新。", "Password updated."))
                         st.rerun()
                     except Exception as exc:
-                        st.error(tr(f"????: {exc}", f"Update failed: {exc}"))
+                        st.error(tr(f"更新失败: {exc}", f"Update failed: {exc}"))
 
-    if st.sidebar.button(tr("????", "Sign Out"), use_container_width=True):
+    if st.sidebar.button(tr("退出登录", "Sign Out"), use_container_width=True):
         clear_auth_state()
         st.rerun()
 
@@ -1556,7 +1556,7 @@ def main() -> None:
         page_keys.append("accounts")
 
     page = st.sidebar.radio(
-        tr("??", "Navigation"),
+        tr("导航", "Navigation"),
         page_keys,
         format_func=page_label,
     )
