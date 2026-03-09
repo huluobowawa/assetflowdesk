@@ -8,9 +8,9 @@ from sqlalchemy.orm import Session
 from ..auth import require_admin
 from ..database import get_db
 from ..importer import export_stock_excel, import_stock_excel
-from ..models import StockRecord
-from ..schemas import ImportResult, StockRecordCreate, StockRecordRead, StockRecordUpdate
-from ..services import create_stock_record, serialize_stock, update_stock_record
+from ..models import AdminUser, AuditLog, StockRecord
+from ..schemas import AuditLogRead, ImportResult, StockRecordCreate, StockRecordRead, StockRecordUpdate
+from ..services import create_stock_record, get_stock_or_404, serialize_audit_log, serialize_stock, update_stock_record
 
 router = APIRouter(prefix="/stock", tags=["stock"])
 
@@ -50,11 +50,22 @@ def create_stock(payload: StockRecordCreate, _: object = Depends(require_admin),
 def patch_stock(
     stock_record_id: int,
     payload: StockRecordUpdate,
-    _: object = Depends(require_admin),
+    current_user: AdminUser = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> dict:
-    stock = update_stock_record(db, stock_record_id, payload)
+    stock = update_stock_record(db, stock_record_id, payload, operator=current_user.display_name)
     return serialize_stock(stock)
+
+
+@router.get("/{stock_record_id}/audit-logs", response_model=list[AuditLogRead])
+def list_stock_audit_logs(stock_record_id: int, db: Session = Depends(get_db)) -> list[dict]:
+    _ = get_stock_or_404(db, stock_record_id)
+    logs = db.scalars(
+        select(AuditLog)
+        .where(AuditLog.entity_type == "stock_record", AuditLog.entity_id == str(stock_record_id))
+        .order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
+    ).all()
+    return [serialize_audit_log(log) for log in logs]
 
 
 @router.post("/import", response_model=ImportResult)

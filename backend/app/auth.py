@@ -173,19 +173,21 @@ def get_admin_or_404(db: Session, user_id: int) -> AdminUser:
     return user
 
 
+def should_sync_default_admin(default_admin: AdminUser) -> bool:
+    if default_admin.last_login_at is not None:
+        return False
+    return not verify_password(DEFAULT_ADMIN_PASSWORD, default_admin.password_hash)
+
+
 def ensure_default_admin() -> None:
     db = SessionLocal()
     try:
         existing_users = db.scalar(select(func.count(AdminUser.id))) or 0
         if existing_users > 0:
             default_admin = db.scalar(select(AdminUser).where(AdminUser.username == DEFAULT_ADMIN_USERNAME))
-            if (
-                default_admin is not None
-                and default_admin.last_login_at is None
-                and verify_password("admin123456", default_admin.password_hash)
-                and not verify_password(DEFAULT_ADMIN_PASSWORD, default_admin.password_hash)
-            ):
+            if default_admin is not None and should_sync_default_admin(default_admin):
                 default_admin.password_hash = hash_password(DEFAULT_ADMIN_PASSWORD)
+                default_admin.display_name = DEFAULT_ADMIN_DISPLAY_NAME
                 default_admin.token_version += 1
                 db.commit()
             return

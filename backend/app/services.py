@@ -1,6 +1,6 @@
 ﻿from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from fastapi import HTTPException
@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .enums import AssetStatus, EmployeeStatus, LogActionType
-from .models import Employee, InventoryItem, ItemLog, StockRecord
+from .models import AuditLog, Employee, InventoryItem, ItemLog, StockRecord
 from . import schemas
 
 
@@ -37,6 +37,39 @@ def create_log(
         old_user=old_user,
         new_user=new_user,
         note=note,
+    )
+    db.add(log)
+    db.flush()
+    return log
+
+
+def serialize_audit_value(value: Any) -> Any:
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    if isinstance(value, dict):
+        return {str(key): serialize_audit_value(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [serialize_audit_value(item) for item in value]
+    return value
+
+
+def create_audit_log(
+    db: Session,
+    *,
+    entity_type: str,
+    entity_id: str,
+    action: str,
+    operator: str,
+    note: str | None,
+    changes: dict[str, Any],
+) -> AuditLog:
+    log = AuditLog(
+        entity_type=entity_type,
+        entity_id=entity_id,
+        action=action,
+        operator=operator,
+        note=note,
+        changes=serialize_audit_value(changes),
     )
     db.add(log)
     db.flush()
@@ -128,6 +161,19 @@ def serialize_log(log: ItemLog) -> dict[str, Any]:
     }
 
 
+def serialize_audit_log(log: AuditLog) -> dict[str, Any]:
+    return {
+        "id": log.id,
+        "entity_type": log.entity_type,
+        "entity_id": log.entity_id,
+        "action": log.action,
+        "operator": log.operator,
+        "note": log.note,
+        "changes": log.changes or {},
+        "created_at": log.created_at,
+    }
+
+
 def serialize_stock(stock: StockRecord) -> dict[str, Any]:
     return {
         "id": stock.id,
@@ -159,6 +205,75 @@ def serialize_stock(stock: StockRecord) -> dict[str, Any]:
         "linked_asset_count": len(stock.assets),
         "created_at": stock.created_at,
     }
+
+
+def assigned_asset_count(stock: StockRecord) -> int:
+    return max((stock.quantity or 0) - (stock.available_quantity or 0), len(stock.assets))
+
+
+def snapshot_stock(stock: StockRecord) -> dict[str, Any]:
+    return {
+        "stock_code": stock.stock_code,
+        "item_name": stock.item_name,
+        "category": stock.category,
+        "quantity": stock.quantity,
+        "available_quantity": stock.available_quantity,
+        "unit_cost": stock.unit_cost,
+        "supplier": stock.supplier,
+        "purchase_date": stock.purchase_date,
+        "fixed_asset_id": stock.fixed_asset_id,
+        "finance_asset_id": stock.finance_asset_id,
+        "asset_type": stock.asset_type,
+        "brand": stock.brand,
+        "responsible_department": stock.responsible_department,
+        "asset_status": stock.asset_status,
+        "description_doc": stock.description_doc,
+        "device_location": stock.device_location,
+        "requester": stock.requester,
+        "purchaser": stock.purchaser,
+        "total_cost": stock.total_cost,
+        "serial_number": stock.serial_number,
+        "asset_owner": stock.asset_owner,
+        "reimbursed": stock.reimbursed,
+        "parent_record": stock.parent_record,
+        "remarks": stock.remarks,
+        "metadata": stock.details or {},
+    }
+
+
+def snapshot_asset(asset: InventoryItem) -> dict[str, Any]:
+    return {
+        "name": asset.name,
+        "sn_code": asset.sn_code,
+        "category": asset.category,
+        "device_code": asset.device_code,
+        "receive_date": asset.receive_date,
+        "location": asset.location,
+        "remarks": asset.remarks,
+        "ip_address": asset.ip_address,
+        "purchase_code": asset.purchase_code,
+        "brand_model": asset.brand_model,
+        "configuration_details": asset.configuration_details,
+        "image_url": asset.image_url,
+        "system_version": asset.system_version,
+        "mobile_account": asset.mobile_account,
+        "mobile_number": asset.mobile_number,
+        "history_note": asset.history_note,
+        "parent_record": asset.parent_record,
+        "metadata": asset.details or {},
+        "purchase_price": asset.purchase_price,
+        "stock_record_id": asset.stock_record_id,
+    }
+
+
+def diff_snapshots(before: dict[str, Any], after: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    changes: dict[str, dict[str, Any]] = {}
+    for field in sorted(set(before) | set(after)):
+        old_value = serialize_audit_value(before.get(field))
+        new_value = serialize_audit_value(after.get(field))
+        if old_value != new_value:
+            changes[field] = {"old": old_value, "new": new_value}
+    return changes
 
 
 def serialize_employee(db: Session, employee: Employee) -> dict[str, Any]:
@@ -224,12 +339,91 @@ def create_stock_record(db: Session, payload: schemas.StockRecordCreate) -> Stoc
     return stock
 
 
-def update_stock_record(db: Session, stock_record_id: int, payload: schemas.StockRecordUpdate) -> StockRecord:
+def update_stock_record(
+    db: Session,
+    stock_record_id: int,
+    payload: schemas.StockRecordUpdate,
+    *,
+    operator: str = "系统",
+) -> StockRecord:
     stock = get_stock_or_404(db, stock_record_id)
+    before = snapshot_stock(stock)
     data = payload.model_dump(exclude_unset=True)
+    old_stock_code = stock.stock_code
+    allocated_assets = assigned_asset_count(stock)
+
+    new_stock_code = data.get("stock_code", stock.stock_code)
+    if new_stock_code != stock.stock_code:
+        existing = db.scalar(select(StockRecord).where(StockRecord.stock_code == new_stock_code))
+        if existing is not None and existing.id != stock.id:
+            raise HTTPException(status_code=400, detail=f"采购编码 {new_stock_code} 已存在")
+
+    new_quantity = data.get("quantity", stock.quantity)
+    if new_quantity is None:
+        new_quantity = stock.quantity
+    if new_quantity < allocated_assets:
+        raise HTTPException(status_code=400, detail="数量不能小于已关联资产数量")
+
+    if "available_quantity" in data and data["available_quantity"] is not None:
+        new_available_quantity = data["available_quantity"]
+    elif "quantity" in data:
+        new_available_quantity = new_quantity - allocated_assets
+    else:
+        new_available_quantity = stock.available_quantity
+
+    if new_available_quantity is None:
+        new_available_quantity = new_quantity - allocated_assets
+    if new_available_quantity < 0 or new_available_quantity > new_quantity:
+        raise HTTPException(status_code=400, detail="可用数量必须在 0 到数量之间")
+    if new_quantity - new_available_quantity < allocated_assets:
+        raise HTTPException(status_code=400, detail="不能减少已分配给资产的库存数量")
+
+    stock.stock_code = new_stock_code
+    stock.item_name = data.get("item_name", stock.item_name)
+    stock.category = data.get("category", stock.category)
+    stock.quantity = new_quantity
+    stock.available_quantity = new_available_quantity
+    stock.unit_cost = data.get("unit_cost", stock.unit_cost)
+    stock.supplier = data.get("supplier", stock.supplier)
+    stock.purchase_date = data.get("purchase_date", stock.purchase_date)
+    stock.fixed_asset_id = data.get("fixed_asset_id", stock.fixed_asset_id)
+    stock.finance_asset_id = data.get("finance_asset_id", stock.finance_asset_id)
+    stock.asset_type = data.get("asset_type", stock.asset_type)
+    stock.brand = data.get("brand", stock.brand)
+    stock.responsible_department = data.get("responsible_department", stock.responsible_department)
+    stock.asset_status = data.get("asset_status", stock.asset_status)
+    stock.description_doc = data.get("description_doc", stock.description_doc)
+    stock.device_location = data.get("device_location", stock.device_location)
+    stock.requester = data.get("requester", stock.requester)
+    stock.purchaser = data.get("purchaser", stock.purchaser)
+    stock.serial_number = data.get("serial_number", stock.serial_number)
+    stock.asset_owner = data.get("asset_owner", stock.asset_owner)
+    stock.parent_record = data.get("parent_record", stock.parent_record)
+    stock.remarks = data.get("remarks", stock.remarks)
 
     if "reimbursed" in data:
         stock.reimbursed = bool(data["reimbursed"])
+    if "metadata" in data and data["metadata"] is not None:
+        stock.details = data["metadata"]
+    if "total_cost" in data:
+        stock.total_cost = data["total_cost"]
+    elif "quantity" in data or "unit_cost" in data:
+        stock.total_cost = (stock.unit_cost or 0) * (stock.quantity or 0)
+
+    if stock.stock_code != old_stock_code:
+        linked_assets = db.scalars(select(InventoryItem).where(InventoryItem.stock_record_id == stock.id)).all()
+        for asset in linked_assets:
+            asset.purchase_code = stock.stock_code
+
+    create_audit_log(
+        db,
+        entity_type="stock_record",
+        entity_id=str(stock.id),
+        action="update",
+        operator=operator,
+        note="更新采购记录",
+        changes=diff_snapshots(before, snapshot_stock(stock)),
+    )
 
     db.commit()
     db.refresh(stock)
@@ -295,11 +489,52 @@ def create_asset(db: Session, payload: schemas.AssetCreate, operator: str = "系
     return asset
 
 
-def update_asset(db: Session, asset_id: str, payload: schemas.AssetUpdate) -> InventoryItem:
+def update_asset(
+    db: Session,
+    asset_id: str,
+    payload: schemas.AssetUpdate,
+    *,
+    operator: str = "系统",
+) -> InventoryItem:
     asset = get_asset_or_404(db, asset_id)
+    before = snapshot_asset(asset)
     data = payload.model_dump(exclude_unset=True)
+    old_user = asset.current_user
+
+    if "sn_code" in data and data["sn_code"] and data["sn_code"] != asset.sn_code:
+        sn_exists = db.scalar(select(InventoryItem).where(InventoryItem.sn_code == data["sn_code"]))
+        if sn_exists is not None:
+            raise HTTPException(status_code=400, detail=f"SN 码 {data['sn_code']} 已存在")
+
+    if data.get("unlink_stock_record"):
+        if asset.stock_record_id is not None:
+            old_stock = get_stock_or_404(db, asset.stock_record_id)
+            old_stock.available_quantity += 1
+        asset.stock_record_id = None
+        asset.purchase_code = None
+        data.pop("stock_record_id", None)
+
+    if "stock_record_id" in data and data["stock_record_id"] != asset.stock_record_id:
+        new_stock = None
+        if data["stock_record_id"] is not None:
+            new_stock = get_stock_or_404(db, data["stock_record_id"])
+            if new_stock.available_quantity <= 0:
+                raise HTTPException(status_code=400, detail=f"采购记录 {new_stock.stock_code} 无可分配库存")
+
+        if asset.stock_record_id is not None:
+            old_stock = get_stock_or_404(db, asset.stock_record_id)
+            old_stock.available_quantity += 1
+        if new_stock is not None:
+            new_stock.available_quantity -= 1
+            asset.purchase_code = new_stock.stock_code
+            if "purchase_price" not in data or data.get("purchase_price") is None:
+                asset.purchase_price = new_stock.unit_cost or 0
+            data.pop("purchase_code", None)
+        asset.stock_record_id = data["stock_record_id"]
 
     for field, value in data.items():
+        if field in {"stock_record_id", "unlink_stock_record"}:
+            continue
         if field == "metadata":
             asset.details = value or {}
         else:
@@ -309,10 +544,19 @@ def update_asset(db: Session, asset_id: str, payload: schemas.AssetUpdate) -> In
         db,
         item_id=asset.asset_id,
         action_type=LogActionType.CHANGE,
-        operator="系统",
-        old_user=asset.current_user,
+        operator=operator,
+        old_user=old_user,
         new_user=asset.current_user,
         note="更新资产基础信息",
+    )
+    create_audit_log(
+        db,
+        entity_type="asset",
+        entity_id=asset.asset_id,
+        action="update",
+        operator=operator,
+        note="更新固定资产",
+        changes=diff_snapshots(before, snapshot_asset(asset)),
     )
     db.commit()
     db.refresh(asset)

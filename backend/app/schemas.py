@@ -87,7 +87,31 @@ class StockRecordCreate(AppBaseModel):
 
 
 class StockRecordUpdate(AppBaseModel):
+    stock_code: str | None = None
+    item_name: str | None = None
+    category: str | None = None
+    quantity: int | None = Field(default=None, ge=0)
+    available_quantity: int | None = Field(default=None, ge=0)
+    unit_cost: float | None = Field(default=None, ge=0)
+    supplier: str | None = None
+    purchase_date: date | None = None
+    fixed_asset_id: str | None = None
+    finance_asset_id: str | None = None
+    asset_type: str | None = None
+    brand: str | None = None
+    responsible_department: str | None = None
+    asset_status: str | None = None
+    description_doc: str | None = None
+    device_location: str | None = None
+    requester: str | None = None
+    purchaser: str | None = None
+    total_cost: float | None = Field(default=None, ge=0)
+    serial_number: str | None = None
+    asset_owner: str | None = None
     reimbursed: bool | None = None
+    parent_record: str | None = None
+    remarks: str | None = None
+    metadata: dict[str, Any] | None = None
 
 
 class StockRecordRead(StockRecordCreate):
@@ -145,6 +169,7 @@ class AssetUpdate(AppBaseModel):
     metadata: dict[str, Any] | None = None
     purchase_price: float | None = Field(default=None, ge=0)
     stock_record_id: int | None = None
+    unlink_stock_record: bool = False
 
 
 class AssetRead(AppBaseModel):
@@ -185,6 +210,17 @@ class ItemLogRead(AppBaseModel):
     operator: str
     note: str | None = None
     timestamp: datetime | None = None
+
+
+class AuditLogRead(AppBaseModel):
+    id: int
+    entity_type: str
+    entity_id: str
+    action: str
+    operator: str
+    note: str | None = None
+    changes: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime | None = None
 
 
 class CheckoutRequest(AppBaseModel):

@@ -105,6 +105,11 @@ STOCK_EXPORT_COLUMNS = [
     "\u7236\u8bb0\u5f55 2",
 ]
 
+SHEET_NAME_HINTS = {
+    "asset": ["\u56fa\u5b9a\u8d44\u4ea7", "asset"],
+    "stock": ["\u91c7\u8d2d\u8d44\u4ea7\u6e05\u5355", "\u91c7\u8d2d", "stock", "purchase"],
+}
+
 
 def normalize(value: Any) -> str:
     return str(value).strip().lower().replace(" ", "")
@@ -229,11 +234,43 @@ def extract_asset_history_note(row: pd.Series, frame_columns: list[Any], mapped_
 def detect_sheet_type(frame: pd.DataFrame) -> str:
     columns = [str(column).strip() for column in frame.columns]
     header_map = map_headers(columns)
-    if "asset_id" in header_map and ("sn_code" in header_map or "device_code" in header_map):
-        return "asset"
     if "stock_code" in header_map and "quantity" in header_map:
         return "stock"
+    if "asset_id" in header_map and ("sn_code" in header_map or "device_code" in header_map):
+        return "asset"
     return "unknown"
+
+
+def sheet_name_score(sheet_name: str, expected_type: str) -> int:
+    normalized_name = normalize(sheet_name)
+    score = 0
+    for keyword in SHEET_NAME_HINTS[expected_type]:
+        normalized_keyword = normalize(keyword)
+        if normalized_name == normalized_keyword:
+            return 3
+        if normalized_keyword in normalized_name:
+            score = max(score, 2)
+    return score
+
+
+def iter_relevant_sheets(data: bytes, expected_type: str) -> list[tuple[str, pd.DataFrame]]:
+    workbook = pd.ExcelFile(io.BytesIO(data))
+    matching_sheets: list[tuple[str, pd.DataFrame, int]] = []
+    for sheet_name in workbook.sheet_names:
+        frame = workbook.parse(sheet_name)
+        if frame.empty:
+            continue
+        if detect_sheet_type(frame) != expected_type:
+            continue
+        matching_sheets.append((sheet_name, frame, sheet_name_score(sheet_name, expected_type)))
+
+    if not matching_sheets:
+        return []
+
+    preferred_sheets = [(sheet_name, frame) for sheet_name, frame, score in matching_sheets if score > 0]
+    if preferred_sheets:
+        return preferred_sheets
+    return [(sheet_name, frame) for sheet_name, frame, _ in matching_sheets]
 
 
 def import_assets_frame(frame: pd.DataFrame, db: Session, operator: str, result: schemas.ImportResult, sheet_name: str) -> None:
@@ -380,24 +417,20 @@ def import_stock_frame(frame: pd.DataFrame, db: Session, result: schemas.ImportR
 
 
 def import_assets_excel(data: bytes, db: Session, operator: str = "\u7cfb\u7edf\u5bfc\u5165") -> schemas.ImportResult:
-    workbook = pd.ExcelFile(io.BytesIO(data))
     result = schemas.ImportResult()
-    for sheet_name in workbook.sheet_names:
-        frame = workbook.parse(sheet_name)
-        if frame.empty:
-            continue
+    for sheet_name, frame in iter_relevant_sheets(data, "asset"):
         import_assets_frame(frame, db, operator, result, sheet_name)
+    if result.imported_assets == 0 and result.updated_assets == 0 and not result.warnings:
+        result.warnings.append("\u672a\u627e\u5230\u53ef\u5bfc\u5165\u7684\u56fa\u5b9a\u8d44\u4ea7\u5de5\u4f5c\u8868")
     return result
 
 
 def import_stock_excel(data: bytes, db: Session, operator: str = "\u7cfb\u7edf\u5bfc\u5165") -> schemas.ImportResult:
-    workbook = pd.ExcelFile(io.BytesIO(data))
     result = schemas.ImportResult()
-    for sheet_name in workbook.sheet_names:
-        frame = workbook.parse(sheet_name)
-        if frame.empty:
-            continue
+    for sheet_name, frame in iter_relevant_sheets(data, "stock"):
         import_stock_frame(frame, db, result, sheet_name)
+    if result.imported_stock_records == 0 and not result.warnings:
+        result.warnings.append("\u672a\u627e\u5230\u53ef\u5bfc\u5165\u7684\u91c7\u8d2d\u5de5\u4f5c\u8868")
     return result
 
 

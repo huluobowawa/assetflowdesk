@@ -475,6 +475,191 @@ def test_stock_reimbursed_defaults_and_filters(client: TestClient) -> None:
     assert response.json()["reimbursed"] is False
 
 
+def test_stock_record_update_can_edit_business_fields(client: TestClient) -> None:
+    headers = login_headers(client)
+
+    response = client.post(
+        "/api/stock",
+        headers=headers,
+        json={
+            "stock_code": "PO-EDIT-001",
+            "item_name": "旧显示器",
+            "category": "显示器",
+            "quantity": 5,
+            "unit_cost": 800,
+            "supplier": "旧供应商",
+        },
+    )
+    assert response.status_code == 200
+    stock = response.json()
+
+    response = client.patch(
+        f"/api/stock/{stock['id']}",
+        headers=headers,
+        json={
+            "stock_code": "PO-EDIT-002",
+            "item_name": "新显示器",
+            "category": "办公设备",
+            "quantity": 6,
+            "available_quantity": 6,
+            "unit_cost": 900,
+            "total_cost": 5400,
+            "supplier": "新供应商",
+            "brand": "Dell",
+            "asset_type": "显示器",
+            "description_doc": "27-inch 4K",
+            "requester": "张三",
+            "purchaser": "李四",
+            "remarks": "已更新",
+            "reimbursed": True,
+            "metadata": {"color": "black"},
+        },
+    )
+    assert response.status_code == 200
+    updated = response.json()
+    assert updated["stock_code"] == "PO-EDIT-002"
+    assert updated["item_name"] == "新显示器"
+    assert updated["quantity"] == 6
+    assert updated["available_quantity"] == 6
+    assert updated["total_cost"] == 5400
+    assert updated["supplier"] == "新供应商"
+    assert updated["brand"] == "Dell"
+    assert updated["description_doc"] == "27-inch 4K"
+    assert updated["reimbursed"] is True
+    assert updated["metadata"]["color"] == "black"
+
+    response = client.get(f"/api/stock/{stock['id']}/audit-logs", headers=headers)
+    assert response.status_code == 200
+    logs = response.json()
+    assert len(logs) == 1
+    assert logs[0]["entity_type"] == "stock_record"
+    assert logs[0]["action"] == "update"
+    assert logs[0]["operator"] == "系统管理员"
+    assert logs[0]["changes"]["stock_code"]["new"] == "PO-EDIT-002"
+
+
+def test_stock_record_update_with_current_values_succeeds(client: TestClient) -> None:
+    headers = login_headers(client)
+
+    response = client.post(
+        "/api/stock",
+        headers=headers,
+        json={
+            "stock_code": "PO-UNCHANGED-001",
+            "item_name": "原值编辑测试",
+            "category": "办公设备",
+            "quantity": 1,
+            "unit_cost": 1200,
+            "supplier": "供应商A",
+            "remarks": "原备注",
+        },
+    )
+    assert response.status_code == 200
+    stock = response.json()
+
+    response = client.patch(
+        f"/api/stock/{stock['id']}",
+        headers=headers,
+        json={
+            "stock_code": stock["stock_code"],
+            "item_name": stock["item_name"],
+            "category": stock["category"],
+            "quantity": stock["quantity"],
+            "available_quantity": stock["available_quantity"],
+            "unit_cost": stock["unit_cost"],
+            "total_cost": stock["total_cost"],
+            "supplier": stock["supplier"],
+            "remarks": stock["remarks"],
+            "metadata": stock["metadata"],
+            "reimbursed": stock["reimbursed"],
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["stock_code"] == "PO-UNCHANGED-001"
+
+    response = client.get(f"/api/stock/{stock['id']}/audit-logs", headers=headers)
+    assert response.status_code == 200
+    logs = response.json()
+    assert len(logs) == 1
+    assert logs[0]["entity_type"] == "stock_record"
+    assert logs[0]["action"] == "update"
+    assert "total_cost" in logs[0]["changes"]
+    assert logs[0]["changes"]["total_cost"]["new"] == 1200.0
+
+
+def test_asset_update_can_change_linked_stock_and_sync_purchase_code(client: TestClient) -> None:
+    headers = login_headers(client)
+
+    stock_a = client.post(
+        "/api/stock",
+        headers=headers,
+        json={
+            "stock_code": "PO-LINK-001",
+            "item_name": "Laptop A",
+            "category": "laptop",
+            "quantity": 1,
+            "unit_cost": 5000,
+        },
+    ).json()
+    stock_b = client.post(
+        "/api/stock",
+        headers=headers,
+        json={
+            "stock_code": "PO-LINK-002",
+            "item_name": "Laptop B",
+            "category": "laptop",
+            "quantity": 2,
+            "unit_cost": 6000,
+        },
+    ).json()
+
+    response = client.post(
+        "/api/assets",
+        headers=headers,
+        json={
+            "asset_id": "ASSET-LINK-001",
+            "name": "Laptop",
+            "category": "laptop",
+            "purchase_code": stock_a["stock_code"],
+            "stock_record_id": stock_a["id"],
+            "purchase_price": 5000,
+        },
+    )
+    assert response.status_code == 200
+
+    response = client.patch(
+        "/api/assets/ASSET-LINK-001",
+        headers=headers,
+        json={
+            "name": "Laptop Updated",
+            "brand_model": "ThinkPad X1",
+            "stock_record_id": stock_b["id"],
+            "purchase_code": "WILL-BE-IGNORED",
+            "purchase_price": 0,
+        },
+    )
+    assert response.status_code == 200
+    updated = response.json()
+    assert updated["name"] == "Laptop Updated"
+    assert updated["brand_model"] == "ThinkPad X1"
+    assert updated["stock_record_id"] == stock_b["id"]
+    assert updated["purchase_code"] == "PO-LINK-002"
+
+    stock_records = client.get("/api/stock", headers=headers).json()
+    refreshed_a = next(item for item in stock_records if item["id"] == stock_a["id"])
+    refreshed_b = next(item for item in stock_records if item["id"] == stock_b["id"])
+    assert refreshed_a["available_quantity"] == 1
+    assert refreshed_b["available_quantity"] == 1
+
+    response = client.get("/api/assets/ASSET-LINK-001/audit-logs", headers=headers)
+    assert response.status_code == 200
+    logs = response.json()
+    assert len(logs) == 1
+    assert logs[0]["entity_type"] == "asset"
+    assert logs[0]["action"] == "update"
+    assert logs[0]["changes"]["stock_record_id"]["new"] == stock_b["id"]
+
+
 def test_viewer_can_view_but_cannot_modify(client: TestClient) -> None:
     admin_headers = login_headers(client)
 
@@ -571,3 +756,86 @@ def test_admin_can_manage_roles_and_user_can_change_own_password(client: TestCli
     )
     assert response.status_code == 200
     assert response.json()["user"]["role"] == "admin"
+
+
+def test_sample_workbooks_only_import_relevant_sheets(client: TestClient) -> None:
+    headers = login_headers(client)
+
+    stock_file = Path(__file__).with_name("采购记录列表.xlsx")
+    asset_file = Path(__file__).with_name("固定资产列表.xlsx")
+
+    response = client.post(
+        "/api/stock/import",
+        headers=headers,
+        files={
+            "file": (
+                stock_file.name,
+                stock_file.read_bytes(),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        },
+        data={"operator": "importer"},
+    )
+    assert response.status_code == 200
+    stock_result = response.json()
+    assert stock_result["imported_stock_records"] > 0
+    assert stock_result["warnings"] == []
+
+    response = client.post(
+        "/api/assets/import",
+        headers=headers,
+        files={
+            "file": (
+                asset_file.name,
+                asset_file.read_bytes(),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        },
+        data={"operator": "importer"},
+    )
+    assert response.status_code == 200
+    asset_result = response.json()
+    assert asset_result["imported_assets"] > 0
+    assert all(not warning.startswith("采购资产清单:") for warning in asset_result["warnings"])
+
+    imported_assets = client.get("/api/assets", headers=headers).json()
+    imported_asset_ids = {item["asset_id"] for item in imported_assets}
+    assert "GB0001" not in imported_asset_ids
+    assert "100m6类千兆线" not in imported_asset_ids
+
+
+def test_default_admin_password_is_synced_before_first_login(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    db_path = tmp_path / "sync-default-admin.db"
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{db_path.as_posix()}")
+    monkeypatch.setenv("IT_ASSET_ADMIN_USERNAME", "admin")
+    monkeypatch.setenv("IT_ASSET_ADMIN_PASSWORD", "admin")
+
+    for module_name in [name for name in list(sys.modules) if name == "backend" or name.startswith("backend.")]:
+        sys.modules.pop(module_name, None)
+
+    from backend.app.auth import ensure_default_admin, hash_password, verify_password
+    from backend.app.database import Base, SessionLocal, engine
+    from backend.app.models import AdminUser
+
+    Base.metadata.create_all(bind=engine)
+    db = SessionLocal()
+    db.add(
+        AdminUser(
+            username="admin",
+            display_name="系统管理员",
+            role="admin",
+            password_hash=hash_password("CHANGE_ME"),
+            token_version=1,
+            is_active=True,
+        )
+    )
+    db.commit()
+    db.close()
+
+    ensure_default_admin()
+
+    db = SessionLocal()
+    user = db.query(AdminUser).filter_by(username="admin").first()
+    assert user is not None
+    assert verify_password("admin", user.password_hash)
+    db.close()

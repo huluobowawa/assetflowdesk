@@ -10,8 +10,9 @@ from sqlalchemy.orm import Session
 from ..auth import require_admin
 from ..database import get_db
 from ..importer import export_assets_excel, import_assets_excel
-from ..models import InventoryItem, ItemLog
+from ..models import AdminUser, AuditLog, InventoryItem, ItemLog
 from ..schemas import (
+    AuditLogRead,
     AssetCreate,
     AssetRead,
     AssetUpdate,
@@ -30,6 +31,7 @@ from ..services import (
     return_asset,
     scrap_asset,
     serialize_asset,
+    serialize_audit_log,
     serialize_log,
     update_asset,
 )
@@ -82,8 +84,12 @@ def get_asset(asset_id: str, db: Session = Depends(get_db)) -> dict:
 
 
 @router.post("", response_model=AssetRead)
-def create_asset_endpoint(payload: AssetCreate, _: object = Depends(require_admin), db: Session = Depends(get_db)) -> dict:
-    asset = create_asset(db, payload)
+def create_asset_endpoint(
+    payload: AssetCreate,
+    current_user: AdminUser = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> dict:
+    asset = create_asset(db, payload, operator=current_user.display_name)
     return serialize_asset(asset)
 
 
@@ -91,10 +97,10 @@ def create_asset_endpoint(payload: AssetCreate, _: object = Depends(require_admi
 def update_asset_endpoint(
     asset_id: str,
     payload: AssetUpdate,
-    _: object = Depends(require_admin),
+    current_user: AdminUser = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> dict:
-    asset = update_asset(db, asset_id, payload)
+    asset = update_asset(db, asset_id, payload, operator=current_user.display_name)
     return serialize_asset(asset)
 
 
@@ -149,3 +155,14 @@ def list_asset_logs(asset_id: str, db: Session = Depends(get_db)) -> list[dict]:
         select(ItemLog).where(ItemLog.item_id == asset_id).order_by(ItemLog.timestamp.desc(), ItemLog.id.desc())
     ).all()
     return [serialize_log(log) for log in logs]
+
+
+@router.get("/{asset_id}/audit-logs", response_model=list[AuditLogRead])
+def list_asset_audit_logs(asset_id: str, db: Session = Depends(get_db)) -> list[dict]:
+    _ = get_asset_or_404(db, asset_id)
+    logs = db.scalars(
+        select(AuditLog)
+        .where(AuditLog.entity_type == "asset", AuditLog.entity_id == asset_id)
+        .order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
+    ).all()
+    return [serialize_audit_log(log) for log in logs]

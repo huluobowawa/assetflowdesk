@@ -1,6 +1,8 @@
 ﻿# AssetFlow Desk
 
 > 🌐 README Language: [中文](#中文说明) | [English](#english-guide)
+>
+> Current version: `0.5.0`
 
 AssetFlow Desk 是一个基于 `FastAPI + SQLAlchemy + SQLite + Streamlit` 的 IT 资产与库存管理系统。
 
