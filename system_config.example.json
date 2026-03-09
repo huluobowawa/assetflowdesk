@@ -15,7 +15,7 @@
   },
   "auth": {
     "default_admin_username": "admin",
-    "default_admin_password": "CHANGE_ME",
+    "default_admin_password": "admin",
     "default_admin_display_name": "系统管理员",
     "secret_key": "CHANGE_ME_TO_A_RANDOM_LONG_SECRET",
     "session_hours": 168

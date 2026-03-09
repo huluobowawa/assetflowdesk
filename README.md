@@ -24,33 +24,35 @@ backend/                         后端 API
 frontend/                        Streamlit 前端
 tests/                           冒烟测试
 deploy/ubuntu/                   Ubuntu 部署示例
-scripts_run_system.ps1           Windows 持续运行脚本
-scripts_run_system.sh            Linux 持续运行脚本
+manage.py                        统一开发/启动管理脚本
+Makefile                         常用开发命令入口
+scripts/compat/                  兼容包装脚本（非主入口）
 system_config.example.json       示例配置
 system_config.json               本地真实配置（已忽略）
 ```
+
+### Python 版本要求
+
+- 需要 `Python 3.10+`
+- 当前已验证环境：`Python 3.10.4`
+- `Python 3.9` 及以下不支持
 
 ### 快速启动
 
 #### Windows
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+python manage.py install
 Copy-Item system_config.example.json system_config.json
-cmd /c scripts_run_system.cmd
+python manage.py start
 ```
 
 #### Ubuntu / Linux
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+python3 manage.py install
 cp system_config.example.json system_config.json
-chmod +x scripts_run_system.sh scripts_status_system.sh scripts_stop_system.sh
-./scripts_run_system.sh
+python3 manage.py start
 ```
 
 ### 配置说明
@@ -92,8 +94,17 @@ sudo systemctl start it-asset-backend it-asset-frontend
 
 ### 默认登录信息
 
+如果直接使用代码内置默认配置（未提供 `system_config.json`）：
+
 - 用户名：`admin`
 - 密码：`admin`
+
+如果按照上面的快速启动步骤复制了 `system_config.example.json`：
+
+- 用户名：`admin`
+- 密码：`admin`
+
+建议仅在本地试用时保留默认值；正式使用前请修改管理员密码和 `auth.secret_key`。
 
 首次启动后请立即：
 
@@ -121,9 +132,34 @@ git status --ignored
 ### 验证命令
 
 ```bash
-python -m compileall backend frontend
-pytest tests/test_api_smoke.py
+python manage.py compile
+python manage.py lint
+python manage.py test
+python manage.py check
 ```
+
+### 常用命令
+
+```bash
+python manage.py install
+python manage.py start
+python manage.py status
+python manage.py stop
+python manage.py run-backend
+python manage.py run-frontend
+```
+
+如果使用 `make`：
+
+```bash
+make install
+make start
+make status
+make stop
+make check
+```
+
+兼容脚本已移动到 `scripts/compat/`，默认不需要直接操作。
 
 ---
 
@@ -144,28 +180,21 @@ It currently includes:
 
 ### Quick Start
 
-#### Windows
-
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+python manage.py install
 Copy-Item system_config.example.json system_config.json
-cmd /c scripts_run_system.cmd
+python manage.py start
 ```
 
-#### Ubuntu / Linux
-
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+python3 manage.py install
 cp system_config.example.json system_config.json
-chmod +x scripts_run_system.sh scripts_status_system.sh scripts_stop_system.sh
-./scripts_run_system.sh
+python3 manage.py start
 ```
 
 ### Configuration
+
+Python requirement: `3.10+` (validated on `3.10.4`).
 
 Use local `system_config.json` to configure:
 
@@ -198,6 +227,8 @@ Do not upload:
 ### Verification
 
 ```bash
-python -m compileall backend frontend
-pytest tests/test_api_smoke.py
+python manage.py compile
+python manage.py lint
+python manage.py test
+python manage.py check
 ```
